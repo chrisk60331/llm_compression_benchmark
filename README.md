@@ -50,7 +50,7 @@ This just compresses and counts tokens
 | auto_semantic_hybrid |            176811 |               67082 |              0.3794 |     0.5487 |         0.1404 |
 ```
 ### With LLM summarization
-We can see how our experiments affect actua completions
+We can see how our experiments affect actual completions
 ```bash
 ~/tokens$ uv run src/summarize_benchmark.py food_facts.json
 | file            | experiment           | compression_ratio   | f1_score   | duration (s)   | token/f1   |
