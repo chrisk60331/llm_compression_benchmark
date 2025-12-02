@@ -16,6 +16,8 @@ dependencies = [
     "torch>=2.0",
     "datasets>=4.4.1",
     "sentencepiece>=0.2.1",
+    "strands-agents",
+    "strands-agents-tools",
 ]
 
 [build-system]

@@ -18,48 +18,57 @@ Any new module inside `experiments/` is auto-discovered the next time you run th
 - `structure_aware_cover`: parses structured JSON and trims each text field proportionally, ensuring every unique token survives at least once and trimming number-heavy spans more aggressively.
 - `spacy_keyword`: runs spaCy over the text and keeps just the non-function-word tokens (mostly verbs/adjectives), producing a quick keyword dump.
 - `novelty_preserving_cover`: walks the JSON tree, scores sentences by rarity and depth, and keeps a quota of the most novel lines that together cover as much unique information as possible.
+- `long_document_focus`: hierarchical sampler for very large JSON corpora; trims oversized arrays/dicts and performs entropy-weighted text compression while preserving head/middle/tail context.
+- `stream_window_sampler`: deterministic head/tail plus evenly spaced window sampler that preserves coverage with string slicing only, targeting near-control runtime on massive documents.
 
 ## Benchmark running
 ### Token Compression
 This just compresses and counts tokens
 ```bash
-~/tokens$ uv run python src/benchmark.py food_facts.json
-| experiment               |   baseline_tokens |   compressed_tokens |   compression_ratio |   token_f1 |   duration (s) |
-|--------------------------|-------------------|---------------------|---------------------|------------|----------------|
-| control                  |             13579 |               13579 |              1      |     1      |         0.0167 |
-| structure_aware_cover    |             13579 |               12841 |              0.9457 |     0.9706 |         0.0171 |
-| adaptive_token_drop      |             13579 |               13423 |              0.9885 |     0.9023 |         0.0712 |
-| spacy_keyword            |             13579 |                7911 |              0.5826 |     0.7294 |         0.7017 |
-| novelty_preserving_cover |             13579 |                7867 |              0.5794 |     0.4609 |         0.0274 |
-~/tokens$ uv run python src/benchmark.py history.json
-| experiment               |   baseline_tokens |   compressed_tokens |   compression_ratio |   token_f1 |   duration (s) |
-|--------------------------|-------------------|---------------------|---------------------|------------|----------------|
-| control                  |             57224 |               57224 |              1      |     1      |         0.0683 |
-| adaptive_token_drop      |             57224 |               55378 |              0.9677 |     0.9195 |         0.1822 |
-| structure_aware_cover    |             57224 |               34932 |              0.6104 |     0.8893 |         0.0739 |
-| spacy_keyword            |             57224 |               24978 |              0.4365 |     0.4743 |         7.1442 |
-| novelty_preserving_cover |             57224 |               23301 |              0.4072 |     0.4716 |         0.0917 |
+~/tokens$ uv run src/benchmark.py food_facts.json
+| experiment           |   baseline_tokens |   compressed_tokens |   compression_ratio |   token_f1 |   duration (s) |
+|----------------------|-------------------|---------------------|---------------------|------------|----------------|
+| control              |             13579 |               13579 |              1      |     1      |         0.0151 |
+| auto_semantic_hybrid |             13579 |                9294 |              0.6844 |     0.7984 |         0.017  |
+
+~/tokens$ uv run src/benchmark.py history.json
+| experiment           |   baseline_tokens |   compressed_tokens |   compression_ratio |   token_f1 |   duration (s) |
+|----------------------|-------------------|---------------------|---------------------|------------|----------------|
+| control              |             57224 |               57224 |              1      |     1      |         0.0645 |
+| auto_semantic_hybrid |             57224 |               35613 |              0.6223 |     0.8335 |         0.1795 |
+
+~/tokens$ uv run src/benchmark.py  laureate.json
+| experiment           |   baseline_tokens |   compressed_tokens |   compression_ratio |   token_f1 |   duration (s) |
+|----------------------|-------------------|---------------------|---------------------|------------|----------------|
+| control              |            136429 |              136429 |               1     |     1      |         0.1654 |
+| auto_semantic_hybrid |            136429 |               80761 |               0.592 |     0.8882 |         0.4543 |
+
+~/tokens$ uv run src/benchmark.py history4.json
+| experiment           |   baseline_tokens |   compressed_tokens |   compression_ratio |   token_f1 |   duration (s) |
+|----------------------|-------------------|---------------------|---------------------|------------|----------------|
+| control              |            176811 |              176811 |              1      |     1      |         0.2    |
+| auto_semantic_hybrid |            176811 |               67082 |              0.3794 |     0.5487 |         0.1404 |
 ```
 ### With LLM summarization
 We can see how our experiments affect actua completions
 ```bash
-~/tokens$ uv run src/summarize_benchmark.py history.json
-| file                                  | experiment               |   original_tokens |   compressed_tokens |   llm_summary_tokens |   reference_summary_tokens |   compression_ratio |   f1_score |   duration (s) |
-|---------------------------------------|--------------------------|-------------------|---------------------|----------------------|----------------------------|---------------------|------------|----------------|
-| /Users/chris/tokens/data/history.json | adaptive_token_drop      |             57224 |               55378 |                  334 |                        326 |              0.9677 |     0.7145 |         0.1534 |
-| /Users/chris/tokens/data/history.json | spacy_keyword            |             57224 |               24978 |                  299 |                        326 |              0.4365 |     0.6298 |         6.9903 |
-| /Users/chris/tokens/data/history.json | novelty_preserving_cover |             57224 |               23301 |                  292 |                        326 |              0.4072 |     0.616  |         0.1384 |
-| /Users/chris/tokens/data/history.json | structure_aware_cover    |             57224 |               34932 |                  356 |                        326 |              0.6104 |     0.5601 |         0.1126 |
-| /Users/chris/tokens/data/history.json | control                  |             57224 |               57224 |                  336 |                        326 |              1      |     0.5534 |         0.1032 |
-
 ~/tokens$ uv run src/summarize_benchmark.py food_facts.json
-| file                                     | experiment               |   original_tokens |   compressed_tokens |   llm_summary_tokens |   reference_summary_tokens |   compression_ratio |   f1_score |   duration (s) |
-|------------------------------------------|--------------------------|-------------------|---------------------|----------------------|----------------------------|---------------------|------------|----------------|
-| /Users/chris/tokens/data/food_facts.json | control                  |             13579 |               13579 |                  297 |                        400 |              1      |     0.6477 |         0.043  |
-| /Users/chris/tokens/data/food_facts.json | adaptive_token_drop      |             13579 |               13423 |                  273 |                        400 |              0.9885 |     0.6032 |         0.0373 |
-| /Users/chris/tokens/data/food_facts.json | structure_aware_cover    |             13579 |               12841 |                  284 |                        400 |              0.9457 |     0.5587 |         0.0497 |
-| /Users/chris/tokens/data/food_facts.json | spacy_keyword            |             13579 |                7911 |                  282 |                        400 |              0.5826 |     0.5541 |         0.6064 |
-| /Users/chris/tokens/data/food_facts.json | novelty_preserving_cover |             13579 |                7867 |                  230 |                        400 |              0.5794 |     0.5128 |         0.06   |
+| file            | experiment           | compression_ratio   | f1_score   | duration (s)   | token/f1   |
+|-----------------|----------------------|---------------------|------------|----------------|------------|
+| food_facts.json | auto_semantic_hybrid | 0.6844              | 0.6166     | 0.0156         | 0.00006634 |
+| food_facts.json | control              | 1.0                 | 0.5599     | 0.0412         | 0.00004123 |
 
+~/tokens$ uv run src/summarize_benchmark.py history.json
+| file         | experiment           | compression_ratio   | f1_score   | duration (s)   | token/f1   |
+|--------------|----------------------|---------------------|------------|----------------|------------|
+| history.json | auto_semantic_hybrid | 0.6223              | 0.635      | 0.1784         | 0.00001783 |
+| history.json | control              | 1.0                 | 0.6209     | 0.1034         | 0.00001085 |
+
+
+~/tokens$ uv run src/summarize_benchmark.py history4.json
+| file          | experiment           | compression_ratio   | f1_score   | duration (s)   | token/f1   |
+|---------------|----------------------|---------------------|------------|----------------|------------|
+| history4.json | auto_semantic_hybrid | 0.3794              | 0.4173     | 0.14           | 0.00000622 |
+| history4.json | control              | 1.0                 | 0.4118     | 0.2384         | 0.00000233 |
 ```
 

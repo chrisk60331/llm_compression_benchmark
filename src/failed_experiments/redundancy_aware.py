@@ -8,7 +8,7 @@ from base import CompressionExperiment
 
 
 TOKEN_PATTERN = re.compile(r"\s+|[^\w\s]|\w+")
-NGRAM_SIZE = 4
+NGRAM_SIZE = 8
 TARGET_RATIO = 0.38
 
 

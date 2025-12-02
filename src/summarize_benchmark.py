@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import json
 import sys
 import traceback
@@ -119,12 +120,8 @@ def print_summary_table(results: list[dict[str, Any]]) -> None:
     """Print summary statistics table."""
     table = [
         (
-            r["file"],
+            os.path.basename(r["file"]),
             r["experiment"],
-            r["original_tokens"],
-            r["compressed_tokens"],
-            # r["llm_summary_tokens"],
-            # r["reference_summary_tokens"],
             round(r["compression_ratio"], 4),
             round(r["f1_score"], 4),
             round(r["duration"], 4),
@@ -132,14 +129,10 @@ def print_summary_table(results: list[dict[str, Any]]) -> None:
         )
         for r in results
     ]
-    table = sorted(table, key=lambda x: x[7], reverse=True)
+    table = sorted(table, key=lambda x: x[3], reverse=True)
     headers = (
         "file",
         "experiment",
-        "original_tokens",
-        "compressed_tokens",
-        # "llm_summary_tokens",
-        # "reference_summary_tokens",
         "compression_ratio",
         "f1_score",
         "duration (s)",
